@@ -1,14 +1,50 @@
 #include <gmock/gmock.h>
+#include "ntp.h"
 #include <ctime>
-#include <iostream>
 
-using std::cout;
-using std::endl;
+// Seconds between NTP epoch (Jan 1, 1900) and Unix epoch (Jan 1, 1970)
+static const uint32_t NTP_UNIX_DELTA = 2208988800UL;
 
-TEST(NTP_UT, UnixEpochTime)
+// NTP timestamp for Unix time 0 must convert to exactly 0.
+TEST(NTP_UT, GetUnixEpoch_UnixOrigin)
 {
-	time_t now;
-	now = time(NULL);
-	cout << "Time now = " << now << endl;
-	EXPECT_TRUE(true);
+	uint32_t ntpTime[2] = { NTP_UNIX_DELTA, 0 };
+	NTP ntp(ntpTime);
+	EXPECT_EQ((time_t)0, ntp.getUnixEpoch());
+}
+
+// NTP timestamp for 2000-01-01 00:00:00 UTC.
+// Unix: 946684800  NTP: 946684800 + 2208988800 = 3155673600
+TEST(NTP_UT, GetUnixEpoch_KnownDate)
+{
+	uint32_t ntpTime[2] = { 3155673600UL, 0 };
+	NTP ntp(ntpTime);
+	EXPECT_EQ((time_t)946684800, ntp.getUnixEpoch());
+}
+
+// getNTPTime: Unix time 0 must produce NTP_UNIX_DELTA in ntpTime[0].
+TEST(NTP_UT, GetNTPTime_UnixOrigin)
+{
+	uint32_t dummy[2] = { NTP_UNIX_DELTA, 0 };
+	NTP ntp(dummy);
+
+	uint32_t out[2] = { 0, 0 };
+	ntp.getNTPTime((time_t)0, out);
+
+	EXPECT_EQ(NTP_UNIX_DELTA, out[0]);
+	EXPECT_EQ(0U, out[1]);
+}
+
+// Round-trip: NTP -> Unix -> NTP must recover the original seconds value.
+TEST(NTP_UT, RoundTrip)
+{
+	uint32_t ntpTime[2] = { 3155673600UL, 0 };
+	NTP ntp(ntpTime);
+
+	time_t unix = ntp.getUnixEpoch();
+	uint32_t out[2] = { 0, 0 };
+	ntp.getNTPTime(unix, out);
+
+	EXPECT_EQ(ntpTime[0], out[0]);
+	EXPECT_EQ(0U, out[1]);
 }
